@@ -75,6 +75,7 @@ id "$HOST_UNAME"
 cat > /tmp/inner_build.sh <<'EOF_INNER'
 #!/bin/bash
 set -e
+export GIT_DISCOVERY_ACROSS_FILESYSTEM=1
 echo '>>> Preflight: Python availability...'
 if ! command -v python >/dev/null 2>&1; then
     echo 'Error: python command not found (python3 required)'; exit 2; fi
