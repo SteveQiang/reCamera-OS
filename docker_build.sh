@@ -40,9 +40,9 @@ echo "============================================="
 # Run Docker container and execute build
 # --rm: auto remove container
 # -it: interactive logs
-HOST_UID=$(id -u)
-HOST_GID=$(id -g)
-HOST_UNAME=${USER:-hostuser}
+HOST_UID=${SUDO_UID:-$(id -u)}
+HOST_GID=${SUDO_GID:-$(id -g)}
+HOST_UNAME=${SUDO_USER:-${USER:-hostuser}}
 DOCKER_HOME_DIR="$PROJECT_ROOT/output/.docker_home"
 mkdir -p "$DOCKER_HOME_DIR"
 
@@ -89,8 +89,13 @@ echo '>>> 0. Configure Git safe.directory...'
 git config --global --add safe.directory /work
 find output -maxdepth 4 -type d -name .git 2>/dev/null | while read g; do
     repo_dir=$(dirname "$g"); git config --global --add safe.directory /work/$repo_dir || true; done
-echo '>>> 1. Git submodule update...'
-git submodule update --init --recursive --depth 1
+echo '>>> 1. Verify pinned submodules...'
+git submodule status --recursive > /tmp/submodule-status.txt
+if grep -Eq '^[-+U]' /tmp/submodule-status.txt; then
+    echo 'Error: a submodule is missing or differs from the pinned commit'
+    cat /tmp/submodule-status.txt
+    exit 1
+fi
 echo '>>> 2. Start building target: ${TARGET}...'
 make ${TARGET}
 echo '>>> Build finished. Artifacts at output/${TARGET}.'
