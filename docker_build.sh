@@ -43,13 +43,17 @@ echo "============================================="
 HOST_UID=${SUDO_UID:-$(id -u)}
 HOST_GID=${SUDO_GID:-$(id -g)}
 HOST_UNAME=${SUDO_USER:-${USER:-hostuser}}
-DOCKER_HOME_DIR="$PROJECT_ROOT/output/.docker_home"
+OUTPUT_HOST="$RECAMERA_BUILD_OUTPUT"
+if [ -z "$OUTPUT_HOST" ]; then OUTPUT_HOST="$PROJECT_ROOT/output"; fi
+mkdir -p "$OUTPUT_HOST" "$PROJECT_ROOT/output"
+DOCKER_HOME_DIR="$OUTPUT_HOST/.docker_home"
 mkdir -p "$DOCKER_HOME_DIR"
 
 docker run --rm \
     -e HOST_UID=$HOST_UID -e HOST_GID=$HOST_GID -e HOST_UNAME=$HOST_UNAME \
     -e HOME=/home/$HOST_UNAME \
     -v "$PROJECT_ROOT":/work \
+    -v "$OUTPUT_HOST":/work/output \
     -v "$APP_SRC_HOST":/appsrc:ro \
     -v "$DOCKER_HOME_DIR":/home/$HOST_UNAME \
     --workdir /work \
