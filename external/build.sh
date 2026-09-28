@@ -47,6 +47,16 @@ if [ "$_lws_sha" != "4f02da67203651a3dd6487d82b497099ed2ecbb3a55bc17cc393dbb0287
     echo "[local-patch] FATAL: libwebsockets prebuilt hash differs" >&2
     exit 1
 fi
+# The static library and generated headers are pinned together in this OS
+# source commit. Compare the whole prebuilt tree, including generated config.
+_lws_check_dir=$(mktemp -d) || exit 1
+if ! tar -xzf "$EXTERNAL/libwebsockets-prebuilt.tar.gz" -C "$_lws_check_dir" \
+    || ! diff -qr "$_lws_check_dir/prebuilt" "$LOCAL_APP_SRC/components/libwebsockets/prebuilt" >/dev/null; then
+    echo "[local-patch] FATAL: libwebsockets prebuilt tree differs" >&2
+    rm -rf "$_lws_check_dir"
+    exit 1
+fi
+rm -rf "$_lws_check_dir"
 sed -i -e "s|^SSCMA_SUPERVISOR_SITE = .*|SSCMA_SUPERVISOR_SITE = ${LOCAL_APP_SRC}|" \
        -e "s|^SSCMA_SUPERVISOR_SITE_METHOD = .*|SSCMA_SUPERVISOR_SITE_METHOD = local|" \
        -e "/^SSCMA_SUPERVISOR_GIT_SUBMODULES/d" \
