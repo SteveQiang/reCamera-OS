@@ -46,7 +46,7 @@ HOST_UNAME=${SUDO_USER:-${USER:-hostuser}}
 DOCKER_HOME_DIR="$PROJECT_ROOT/output/.docker_home"
 mkdir -p "$DOCKER_HOME_DIR"
 
-docker run --rm -it \
+docker run --rm \
     -e HOST_UID=$HOST_UID -e HOST_GID=$HOST_GID -e HOST_UNAME=$HOST_UNAME \
     -e HOME=/home/$HOST_UNAME \
     -v "$PROJECT_ROOT":/work \
