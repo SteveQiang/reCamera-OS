@@ -4,12 +4,11 @@
 #
 ################################################################################
 
-SSCMA_SUPERVISOR_VERSION = 0.2.4
-SSCMA_SUPERVISOR_SITE = https://github.com/Seeed-Studio/sscma-example-sg200x
-SSCMA_SUPERVISOR_SITE_METHOD = git
-SSCMA_SUPERVISOR_GIT_SUBMODULES = YES
+SSCMA_SUPERVISOR_VERSION = 0.4.13
+SSCMA_SUPERVISOR_SITE = /appsrc
+SSCMA_SUPERVISOR_SITE_METHOD = local
 SSCMA_SUPERVISOR_LICENSE = Apache-2.0
-SSCMA_SUPERVISOR_DEPENDENCIES = libhv
+SSCMA_SUPERVISOR_DEPENDENCIES = libhv mosquitto
 
 # Configure step: prepare the build environment and run CMake to configure the build
 define SSCMA_SUPERVISOR_CONFIGURE_CMDS
@@ -30,6 +29,10 @@ define SSCMA_SUPERVISOR_INSTALL_TARGET_CMDS
 
 	# Copy other files from the source directory to the target directory
 	cp -r $(@D)/solutions/supervisor/rootfs/* $(TARGET_DIR)/
+	# Buildroot may reuse an existing target file and retain its old mode during
+	# incremental builds.  These scripts must always be executable in the image.
+	chmod 0755 $(TARGET_DIR)/etc/init.d/S02studio-factory \
+		$(TARGET_DIR)/etc/init.d/S93sscma-supervisor
 
 endef
 

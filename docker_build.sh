@@ -7,6 +7,11 @@ IMAGE_NAME="recamera-os-builder"
 DOCKERFILE=".devcontainer/Dockerfile"
 # Determine absolute project root (script location) so script can be run from anywhere
 PROJECT_ROOT=$(cd "$(dirname "$0")" && pwd)
+APP_SRC_HOST=${RECAMERA_APP_SOURCE:-"$(dirname "$PROJECT_ROOT")/reweb-app-src-309fb28"}
+if [ ! -d "$APP_SRC_HOST/solutions/supervisor" ]; then
+    echo "Error: clean app source missing at $APP_SRC_HOST"
+    exit 1
+fi
 
 # Check Dockerfile exists
 if [ ! -f "$DOCKERFILE" ]; then
@@ -45,6 +50,7 @@ docker run --rm -it \
     -e HOST_UID=$HOST_UID -e HOST_GID=$HOST_GID -e HOST_UNAME=$HOST_UNAME \
     -e HOME=/home/$HOST_UNAME \
     -v "$PROJECT_ROOT":/work \
+    -v "$APP_SRC_HOST":/appsrc:ro \
     -v "$DOCKER_HOME_DIR":/home/$HOST_UNAME \
     --workdir /work \
     "$IMAGE_NAME" \
