@@ -165,9 +165,12 @@ function gen_sd_recovery_zip() {
     echo "Run ${FUNCNAME[0]}"
 
     echo PROJECT_OUT=$PROJECT_OUT
-    pushd $PROJECT_OUT
-    ./build/tools/common/sd_tools/sd_gen_recovery_image.sh ${OUTPUT_DIR} ${1}
-    popd
+    pushd "$PROJECT_OUT" || return 1
+    ./build/tools/common/sd_tools/sd_gen_recovery_image.sh "$OUTPUT_DIR" "$1" || {
+        popd
+        return 1
+    }
+    popd || return 1
 
     echo "${FUNCNAME[0]} ok"
 }
@@ -280,11 +283,6 @@ function gen_sdk() {
 
 
 ##### [local-patch] skip unrequested artifacts (only emmc zip + ota rawimages wanted) #####
-gen_sd_recovery_zip() {
-    echo "Run ${FUNCNAME[0]}"
-    echo "[local-patch] skipped: sd recovery image not requested"
-    echo "${FUNCNAME[0]} ok"
-}
 gen_sd_zip() {
     echo "Run ${FUNCNAME[0]}"
     echo "[local-patch] skipped: sd burn image not requested"
