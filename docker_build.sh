@@ -111,9 +111,9 @@ EOF_INNER
 chmod +x /tmp/inner_build.sh
 # Prefer sudo if present else su
 if command -v sudo >/dev/null 2>&1; then
-    sudo -u $HOST_UNAME env RECAMERA_APP_COMMIT="$RECAMERA_APP_COMMIT" /tmp/inner_build.sh
+    sudo -u $HOST_UNAME /tmp/inner_build.sh
 else
-    su -s /bin/bash -c "RECAMERA_APP_COMMIT='$RECAMERA_APP_COMMIT' /tmp/inner_build.sh" $HOST_UNAME
+    su -s /bin/bash -c /tmp/inner_build.sh $HOST_UNAME
 fi
 "
 
