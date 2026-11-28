@@ -25,9 +25,11 @@ rsync -av $PROJECT_DIR/rootfs/ $BR_OVERLAY_DIR
 _os_commit=$(git -C "$TOPDIR" rev-parse HEAD) || exit 1
 _osdrv_commit=$(git -C "$TOPDIR/osdrv" rev-parse HEAD) || exit 1
 _build_utc=$(date -u +%Y-%m-%dT%H:%M:%SZ)
+APP_COMMIT="${RECAMERA_APP_COMMIT:-309fb28656f3fcff698100162e01c2ada15ddaf0}"
+APP_COMMIT_SHORT="${APP_COMMIT:0:7}"
 mkdir -p "$BR_OVERLAY_DIR/etc" || exit 1
 cat > "$BR_OVERLAY_DIR/etc/firmware-provenance.json" <<EOF_PROVENANCE
-{"schema":1,"kind":"release-candidate","app_commit":"309fb28656f3fcff698100162e01c2ada15ddaf0","os_commit":"$_os_commit","osdrv_commit":"$_osdrv_commit","built_at_utc":"$_build_utc","build_identity":"sg2002_recamera_emmc-$_os_commit-$_build_utc"}
+{"schema":1,"kind":"release-candidate","app_commit":"$APP_COMMIT","os_commit":"$_os_commit","osdrv_commit":"$_osdrv_commit","built_at_utc":"$_build_utc","build_identity":"sg2002_recamera_emmc-$_os_commit-$_build_utc"}
 EOF_PROVENANCE
 
 ##### [local-patch] point app packages at local source tree #####
@@ -38,8 +40,8 @@ if [ ! -d "$LOCAL_APP_SRC/solutions/supervisor" ]; then
 fi
 echo "[local-patch] using local app source: $LOCAL_APP_SRC"
 # The app source must match the recorded clean application commit byte-for-byte.
-if ! (cd "$LOCAL_APP_SRC" && sha256sum -c "$EXTERNAL/app-source-309fb28.sha256" >/dev/null); then
-    echo "[local-patch] FATAL: application source differs from commit 309fb28656f3fcff698100162e01c2ada15ddaf0" >&2
+if ! (cd "$LOCAL_APP_SRC" && sha256sum -c "$EXTERNAL/app-source-$APP_COMMIT_SHORT.sha256" >/dev/null); then
+    echo "[local-patch] FATAL: application source differs from commit $APP_COMMIT" >&2
     exit 1
 fi
 _lws_sha=$(sha256sum "$LOCAL_APP_SRC/components/libwebsockets/prebuilt/lib/libwebsockets.a" 2>/dev/null | awk '{print $1}')
