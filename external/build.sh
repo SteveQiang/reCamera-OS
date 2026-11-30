@@ -25,7 +25,7 @@ rsync -av $PROJECT_DIR/rootfs/ $BR_OVERLAY_DIR
 _os_commit=$(git -C "$TOPDIR" rev-parse HEAD) || exit 1
 _osdrv_commit=$(git -C "$TOPDIR/osdrv" rev-parse HEAD) || exit 1
 _build_utc=$(date -u +%Y-%m-%dT%H:%M:%SZ)
-APP_COMMIT="${RECAMERA_APP_COMMIT:-a305b0e9ed5ccaf72bdc71a0f67c7baf778618b4}"
+APP_COMMIT="${RECAMERA_APP_COMMIT:-f8b4dc4f9365561b91993fd167ebba25100a387c}"
 APP_COMMIT_SHORT="${APP_COMMIT:0:7}"
 mkdir -p "$BR_OVERLAY_DIR/etc" || exit 1
 cat > "$BR_OVERLAY_DIR/etc/firmware-provenance.json" <<EOF_PROVENANCE

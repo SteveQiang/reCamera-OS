@@ -1,3 +1,22 @@
+## 0.4.20 (2026-11-30)
+
+### sg2002_recamera_emmc
+
+- New Features:
+    - System log viewer in the terminal page (source switching, level filter, download, auto-scroll, time range)
+    - Privacy blur card on the system page (visible only when the blur kernel modules are packaged)
+
+- Bug Fixes:
+    - Localize auth/NAS integration error messages (D-001, D-015)
+    - Persist speaker/mic volume and repair the ADC boot 0% state (D-002)
+    - Clipboard fallback for plain-HTTP deployments (D-003)
+    - Panel login no longer advertises the factory default password once changed (D-004)
+    - Audio capability probe no longer reports missing devices after a cache hit (D-006)
+    - Accept RTSP-only applications through the camera handoff gate (D-007)
+    - RTSP-only debugging: 18s connect timeout, retry and RTSP fallback card instead of an endless connecting state (D-009)
+    - Node-RED: add the preview node and enable the model preview websocket so the dashboard stream comes up (D-010)
+    - Explain why the default preview app cannot open a debug session (D-012)
+
 ## 0.2.4 (2026-03-17)
 
 ### sg2002_recamera_emmc
