@@ -21,6 +21,88 @@ defconfig ${TARGET} || exit 1
 # copy project rootfs to buildroot overlay
 rsync -av $PROJECT_DIR/rootfs/ $BR_OVERLAY_DIR
 
+# Embed source identity in the image; final archive SHA256 is recorded beside it.
+_os_commit=$(git -C "$TOPDIR" rev-parse HEAD) || exit 1
+_osdrv_commit=$(git -C "$TOPDIR/osdrv" rev-parse HEAD) || exit 1
+_build_utc=$(date -u +%Y-%m-%dT%H:%M:%SZ)
+APP_COMMIT="${RECAMERA_APP_COMMIT:-f8b4dc4f9365561b91993fd167ebba25100a387c}"
+APP_COMMIT_SHORT="${APP_COMMIT:0:7}"
+mkdir -p "$BR_OVERLAY_DIR/etc" || exit 1
+cat > "$BR_OVERLAY_DIR/etc/firmware-provenance.json" <<EOF_PROVENANCE
+{"schema":1,"kind":"release-candidate","app_commit":"$APP_COMMIT","os_commit":"$_os_commit","osdrv_commit":"$_osdrv_commit","built_at_utc":"$_build_utc","build_identity":"sg2002_recamera_emmc-$_os_commit-$_build_utc"}
+EOF_PROVENANCE
+
+##### [local-patch] point app packages at local source tree #####
+LOCAL_APP_SRC="/appsrc"
+if [ ! -d "$LOCAL_APP_SRC/solutions/supervisor" ]; then
+    echo "[local-patch] ERROR: $LOCAL_APP_SRC not found in container; refusing to build from upstream git (would lose local changes)"
+    exit 1
+fi
+echo "[local-patch] using local app source: $LOCAL_APP_SRC"
+# The app source must match the recorded clean application commit byte-for-byte.
+if ! (cd "$LOCAL_APP_SRC" && sha256sum -c "$EXTERNAL/app-source-$APP_COMMIT_SHORT.sha256" >/dev/null); then
+    echo "[local-patch] FATAL: application source differs from commit $APP_COMMIT" >&2
+    exit 1
+fi
+_lws_sha=$(sha256sum "$LOCAL_APP_SRC/components/libwebsockets/prebuilt/lib/libwebsockets.a" 2>/dev/null | awk '{print $1}')
+if [ "$_lws_sha" != "4f02da67203651a3dd6487d82b497099ed2ecbb3a55bc17cc393dbb028789d27" ]; then
+    echo "[local-patch] FATAL: libwebsockets prebuilt hash differs" >&2
+    exit 1
+fi
+# The static library and generated headers are pinned together in this OS
+# source commit. Compare the whole prebuilt tree, including generated config.
+_lws_check_dir=$(mktemp -d) || exit 1
+if ! tar -xzf "$EXTERNAL/libwebsockets-prebuilt.tar.gz" -C "$_lws_check_dir" \
+    || ! diff -qr "$_lws_check_dir/prebuilt" "$LOCAL_APP_SRC/components/libwebsockets/prebuilt" >/dev/null; then
+    echo "[local-patch] FATAL: libwebsockets prebuilt tree differs" >&2
+    rm -rf "$_lws_check_dir"
+    exit 1
+fi
+rm -rf "$_lws_check_dir"
+sed -i -e "s|^SSCMA_SUPERVISOR_SITE = .*|SSCMA_SUPERVISOR_SITE = ${LOCAL_APP_SRC}|" \
+       -e "s|^SSCMA_SUPERVISOR_SITE_METHOD = .*|SSCMA_SUPERVISOR_SITE_METHOD = local|" \
+       -e "/^SSCMA_SUPERVISOR_GIT_SUBMODULES/d" \
+    "$BR2_EXTERNAL/sscma-supervisor/sscma-supervisor.mk"
+sed -i -e "s|^SSCMA_NODE_SITE = .*|SSCMA_NODE_SITE = ${LOCAL_APP_SRC}|" \
+       -e "s|^SSCMA_NODE_SITE_METHOD = .*|SSCMA_NODE_SITE_METHOD = local|" \
+       -e "/^SSCMA_NODE_GIT_SUBMODULES/d" \
+    "$BR2_EXTERNAL/sscma-node/sscma-node.mk"
+# force buildroot to re-extract/rebuild these packages (drop stamps + build dirs)
+BR_BUILD_ROOT="$OUTDIR/$TARGET/$BUILDROOT_DIR/output/cvitek_CV181X_musl_riscv64/build"
+rm -rf "$BR_BUILD_ROOT"/sscma-supervisor-* "$BR_BUILD_ROOT"/sscma-node-* 2>/dev/null || true
+echo "[local-patch] cleared stale sscma-supervisor/sscma-node build dirs (if any)"
+# pre-clean previously installed footprints in TARGET_DIR so stale files cannot survive a reinstall
+BR_TARGET_DIR="$OUTDIR/$TARGET/$BUILDROOT_DIR/output/cvitek_CV181X_musl_riscv64/target"
+rm -rf "$BR_TARGET_DIR/usr/share/supervisor" "$BR_TARGET_DIR/usr/local/bin/supervisor" "$BR_TARGET_DIR/usr/local/bin/sscma-node" "$BR_TARGET_DIR/home/recamera/.node-red" 2>/dev/null || true
+echo "[local-patch] pre-cleaned supervisor/sscma-node footprints in TARGET_DIR"
+##### [local-patch] end #####
+
+##### [osdrv-camera-fix] require the committed, device-tested driver #####
+_osdrv_expected=6525d1625f366a84977ae75007ed4bc9983e5e20
+if [ "$(git -C "$TOPDIR/osdrv" rev-parse HEAD)" != "$_osdrv_expected" ]; then
+    echo "[osdrv-camera-fix] FATAL: wrong osdrv commit" >&2
+    exit 1
+fi
+for _f in interdrv/base/base_context.c interdrv/vi/chip/cv181x/vi.c interdrv/vi/chip/cv181x/vi_sdk_layer.c; do
+    if ! cmp -s "$TOPDIR/osdrv/$_f" "$PROJECT_OUT/osdrv/$_f"; then
+        echo "[osdrv-camera-fix] FATAL: copied driver differs: $_f" >&2
+        exit 1
+    fi
+done
+_vi="$PROJECT_OUT/osdrv/interdrv/vi/chip/cv181x/vi.c"
+_bc="$PROJECT_OUT/osdrv/interdrv/base/base_context.c"
+_vs="$PROJECT_OUT/osdrv/interdrv/vi/chip/cv181x/vi_sdk_layer.c"
+[ "$(grep -c 'do_exit(1);' "$_vi" | head -n1)" = 0 ] || exit 1
+[ "$(grep -c 'vc_total_grid > MO_TBL_SIZE' "$_vi" | head -n1)" = 1 ] || exit 1
+[ "$(grep -c 'Touch the dequeued block only under the lock' "$_bc" | head -n1)" = 1 ] || exit 1
+[ "$(grep -c 'Join it before changing any of those objects' "$_vs" | head -n1)" = 1 ] || exit 1
+##### [osdrv-camera-fix] end #####
+
+
+
+
+
+
 md5file=${TARGET}_md5sum.txt
 ISSUE_FILE=$PROJECT_DIR/rootfs/etc/issue
 if [ -f $ISSUE_FILE ]; then
@@ -85,9 +167,12 @@ function gen_sd_recovery_zip() {
     echo "Run ${FUNCNAME[0]}"
 
     echo PROJECT_OUT=$PROJECT_OUT
-    pushd $PROJECT_OUT
-    ./build/tools/common/sd_tools/sd_gen_recovery_image.sh ${OUTPUT_DIR} ${1}
-    popd
+    pushd "$PROJECT_OUT" || return 1
+    ./build/tools/common/sd_tools/sd_gen_recovery_image.sh "$OUTPUT_DIR" "$1" || {
+        popd
+        return 1
+    }
+    popd || return 1
 
     echo "${FUNCNAME[0]} ok"
 }
@@ -193,6 +278,24 @@ function gen_sdk() {
     }
     popd
 }
+
+
+
+
+
+
+##### [local-patch] skip unrequested artifacts (only emmc zip + ota rawimages wanted) #####
+gen_sd_zip() {
+    echo "Run ${FUNCNAME[0]}"
+    echo "[local-patch] skipped: sd burn image not requested"
+    echo "${FUNCNAME[0]} ok"
+}
+gen_sdk() {
+    echo "Run ${FUNCNAME[0]}"
+    echo "[local-patch] skipped: sdk tarball not requested"
+    echo "${FUNCNAME[0]} ok"
+}
+##### [local-patch] end #####
 
 if [ $STORAGE_TYPE = "emmc" ]; then
     gen_emmc_zip ${target_name} || exit 1

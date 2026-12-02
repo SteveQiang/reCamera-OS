@@ -1,103 +1,65 @@
-#!/bin/bash
-# a sd image generator for sophpi
-# usage
-if [ "$#" -ne "2" ]
-then
-	echo "usage: sudo ./sd_gen_burn_image.sh OUTPUT_DIR IMAGE_NAME"
-	echo ""
-	echo "       The script is used to create a sdcard image with two partitions, "
-	echo "       one is fat32 with 128MB, the other is ext4 with 256MB."
-	echo "       You can modify the capacities in this script as you wish!"
-	echo ""
-	echo "Note:  Please backup you sdcard files before using this image!"
+#!/usr/bin/env bash
+set -euo pipefail
 
-	exit
+# SG2002 eMMC recovery media: one bootable FAT32 partition containing the
+# exact raw images produced by this build. Keep the output self-contained.
+if (( $# != 2 )); then
+    echo "usage: $0 OUTPUT_DIR IMAGE_NAME" >&2
+    exit 2
 fi
+for tool in python3 mformat mcopy mdir zip sha256sum; do
+    command -v "$tool" >/dev/null || { echo "missing tool: $tool" >&2; exit 2; }
+done
 
-function size2sectors() {
-    local f=0
-    for v in "${@}"
-    do
-    local p=$(echo "$v" | awk \
-      'BEGIN{IGNORECASE = 1}
-       function printsectors(n,b,p) {printf "%u\n", n*b^p/512}
-       /B$/{     printsectors($1,  1, 0)};
-       /K(iB)?$/{printsectors($1,  2, 10)};
-       /M(iB)?$/{printsectors($1,  2, 20)};
-       /G(iB)?$/{printsectors($1,  2, 30)};
-       /T(iB)?$/{printsectors($1,  2, 40)};
-       /KB$/{    printsectors($1, 10,  3)};
-       /MB$/{    printsectors($1, 10,  6)};
-       /GB$/{    printsectors($1, 10,  9)};
-       /TB$/{    printsectors($1, 10, 12)}')
-    for s in $p
-    do
-        f=$((f+s))
-    done
+output_dir=$(realpath "$1")
+name=$2
+[[ $name =~ ^[A-Za-z0-9._-]+$ ]] || { echo "invalid image name" >&2; exit 2; }
+for file in fip.bin boot.emmc rootfs_ext4.emmc; do
+    [[ -s "$output_dir/$file" ]] || { echo "missing or empty: $output_dir/$file" >&2; exit 2; }
+done
 
-    done
-    echo $f
-}
+start=2048
+sectors=1228800 # 600 MiB FAT32, with 1 MiB alignment
+offset=$((start * 512))
+image="$output_dir/$name.img"
+archive="$output_dir/$name.zip"
+tmp_image="$output_dir/.$name.img.tmp"
+tmp_archive="$output_dir/.$name.tmp.zip"
+trap 'rm -f "$tmp_image" "$tmp_archive"' EXIT
+rm -f "$tmp_image" "$tmp_archive"
 
-part_label="RESERVED"
-part_start="2048"
-part_size=$(size2sectors "600M")
-img_size=$((part_start+part_size)) # sectors
-echo "Image size: ${img_size} sectors $part_size"
+python3 - "$tmp_image" "$start" "$sectors" <<'PY'
+import struct
+import sys
 
-function create_disk_mbr() {
-    echo "Run ${FUNCNAME[0]}"
-    if [ -z "${1}" ]; then
-        echo "image name is empty"
-        exit 1
-    fi
+path, start, sectors = sys.argv[1], int(sys.argv[2]), int(sys.argv[3])
+with open(path, "wb") as image:
+    image.truncate((start + sectors) * 512)
+    mbr = bytearray(512)
+    # Active FAT32 LBA partition. CHS fields are saturated; LBA is authoritative.
+    mbr[446:462] = struct.pack("<B3sB3sII", 0x80, b"\xfe\xff\xff",
+                                0x0c, b"\xfe\xff\xff", start, sectors)
+    mbr[510:512] = b"\x55\xaa"
+    image.write(mbr)
+PY
 
-    image=$1
-    dd if=/dev/zero of=./${image} bs=512 count=${img_size}
+mformat -i "$tmp_image@@$offset" -T "$sectors" -F -H "$start" -v RESERVED ::
+for file in fip.bin boot.emmc rootfs_ext4.emmc; do
+    mcopy -i "$tmp_image@@$offset" "$output_dir/$file" "::$file"
+done
 
-    # Create the disk image
-    (
-        echo "label: dos"
-        echo "label-id: 0x48617373"
-        echo "unit: sectors"
-        echo "boot: start=${part_start}, size=${part_size}, type=c,bootable" # create the boot partition
-    ) | sfdisk ${image}
-    #> sfdisk --force -uS ${image}
+# Verify file contents through the FAT reader; a valid MBR alone is insufficient.
+verify_dir=$(mktemp -d "$output_dir/.recovery-verify.XXXXXXXX")
+trap 'rm -rf "$verify_dir"; rm -f "$tmp_image" "$tmp_archive"' EXIT
+for file in fip.bin boot.emmc rootfs_ext4.emmc; do
+    mcopy -i "$tmp_image@@$offset" "::$file" "$verify_dir/$file"
+    cmp "$output_dir/$file" "$verify_dir/$file"
+done
+rm -rf "$verify_dir"
+mdir -i "$tmp_image@@$offset" ::
 
-    echo "${FUNCNAME[0]} ok"
-}
-
-function write_boot_part() {
-    echo "Run ${FUNCNAME[0]}"
-    if [ -z $1 ]; then
-        echo "image name is empty"
-        exit 1
-    fi
-
-    local part=$(mktemp)
-    dd if=/dev/zero of=${part} bs=512 count=${part_size}
-    mkfs.vfat -n ${part_label} ${part}
-
-    mcopy -i ${part} fip.bin ::
-    mcopy -i ${part} boot.emmc ::
-    mcopy -i ${part} rootfs_ext4.emmc ::
-
-    dd if=${part} of=${1} seek=${part_start} bs=512 conv=notrunc,sparse
-
-    rm -rf ${part}
-    echo "${FUNCNAME[0]} ok"
-}
-
-# Start gen image
-pushd $1 || exit 1
-# target=$2_`date +%Y%m%d%H%M`
-target=$2
-image_name=${target}.img
-echo "Image: ${image_name}"
-rm -rf ${target}*
-create_disk_mbr $image_name || exit 1
-write_boot_part $image_name || exit 1
-
-zip -j ${target}.zip ${image_name}
-rm -rf ${image_name}
-popd
+mv "$tmp_image" "$image"
+(cd "$output_dir" && zip -q -1 -j "$tmp_archive" "$name.img")
+mv "$tmp_archive" "$archive"
+rm -f "$image"
+echo "Recovery image ready: $archive"

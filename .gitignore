@@ -32,3 +32,7 @@ output*/
 
 # vscode generated files
 .vscode*
+
+# local app source staging (build input, never committed)
+local-src/
+local-build/

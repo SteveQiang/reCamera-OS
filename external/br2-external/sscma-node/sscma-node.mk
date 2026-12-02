@@ -5,9 +5,8 @@
 ################################################################################
 
 SSCMA_NODE_VERSION = 0.2.5
-SSCMA_NODE_SITE = https://github.com/Seeed-Studio/sscma-example-sg200x
-SSCMA_NODE_SITE_METHOD = git
-SSCMA_NODE_GIT_SUBMODULES = YES
+SSCMA_NODE_SITE = /appsrc
+SSCMA_NODE_SITE_METHOD = local
 SSCMA_NODE_LICENSE = Apache-2.0
 SSCMA_NODE_DEPENDENCIES = host-nodejs mosquitto libhv alsa-lib
 

@@ -7,6 +7,11 @@ IMAGE_NAME="recamera-os-builder"
 DOCKERFILE=".devcontainer/Dockerfile"
 # Determine absolute project root (script location) so script can be run from anywhere
 PROJECT_ROOT=$(cd "$(dirname "$0")" && pwd)
+APP_SRC_HOST=${RECAMERA_APP_SOURCE:-"$(dirname "$PROJECT_ROOT")/reweb-app-src-309fb28"}
+if [ ! -d "$APP_SRC_HOST/solutions/supervisor" ]; then
+    echo "Error: clean app source missing at $APP_SRC_HOST"
+    exit 1
+fi
 
 # Check Dockerfile exists
 if [ ! -f "$DOCKERFILE" ]; then
@@ -35,16 +40,32 @@ echo "============================================="
 # Run Docker container and execute build
 # --rm: auto remove container
 # -it: interactive logs
-HOST_UID=$(id -u)
-HOST_GID=$(id -g)
-HOST_UNAME=${USER:-hostuser}
-DOCKER_HOME_DIR="$PROJECT_ROOT/output/.docker_home"
+HOST_UID=${SUDO_UID:-$(id -u)}
+HOST_GID=${SUDO_GID:-$(id -g)}
+HOST_UNAME=${SUDO_USER:-${USER:-hostuser}}
+OUTPUT_HOST="$RECAMERA_BUILD_OUTPUT"
+if [ -z "$OUTPUT_HOST" ]; then OUTPUT_HOST="$PROJECT_ROOT/output"; fi
+# GCC16 riscv64-musl toolchain root for the Node 26 build (mounted at /opt/toolchains)
+TOOLCHAINS_HOST="$RECAMERA_TOOLCHAINS"
+if [ -z "$TOOLCHAINS_HOST" ]; then TOOLCHAINS_HOST="$PROJECT_ROOT/toolchains"; fi
+TOOLCHAIN_MOUNT=""
+if [ -d "$TOOLCHAINS_HOST" ]; then
+    TOOLCHAIN_MOUNT="-v $TOOLCHAINS_HOST:/opt/toolchains"
+    echo "Toolchain root mounted: $TOOLCHAINS_HOST -> /opt/toolchains"
+fi
+mkdir -p "$OUTPUT_HOST" "$PROJECT_ROOT/output"
+DOCKER_HOME_DIR="$OUTPUT_HOST/.docker_home"
 mkdir -p "$DOCKER_HOME_DIR"
 
-docker run --rm -it \
+docker run --rm \
     -e HOST_UID=$HOST_UID -e HOST_GID=$HOST_GID -e HOST_UNAME=$HOST_UNAME \
     -e HOME=/home/$HOST_UNAME \
+    -e GIT_DISCOVERY_ACROSS_FILESYSTEM=1 \
+    -e RECAMERA_APP_COMMIT="$RECAMERA_APP_COMMIT" \
     -v "$PROJECT_ROOT":/work \
+    -v "$OUTPUT_HOST":/work/output \
+    -v "$APP_SRC_HOST":/appsrc:ro \
+    $TOOLCHAIN_MOUNT \
     -v "$DOCKER_HOME_DIR":/home/$HOST_UNAME \
     --workdir /work \
     "$IMAGE_NAME" \
@@ -64,6 +85,7 @@ id "$HOST_UNAME"
 cat > /tmp/inner_build.sh <<'EOF_INNER'
 #!/bin/bash
 set -e
+export GIT_DISCOVERY_ACROSS_FILESYSTEM=1
 echo '>>> Preflight: Python availability...'
 if ! command -v python >/dev/null 2>&1; then
     echo 'Error: python command not found (python3 required)'; exit 2; fi
@@ -83,8 +105,13 @@ echo '>>> 0. Configure Git safe.directory...'
 git config --global --add safe.directory /work
 find output -maxdepth 4 -type d -name .git 2>/dev/null | while read g; do
     repo_dir=$(dirname "$g"); git config --global --add safe.directory /work/$repo_dir || true; done
-echo '>>> 1. Git submodule update...'
-git submodule update --init --recursive --depth 1
+echo '>>> 1. Verify pinned submodules...'
+git submodule status --recursive > /tmp/submodule-status.txt
+if grep -Eq '^[-+U]' /tmp/submodule-status.txt; then
+    echo 'Error: a submodule is missing or differs from the pinned commit'
+    cat /tmp/submodule-status.txt
+    exit 1
+fi
 echo '>>> 2. Start building target: ${TARGET}...'
 make ${TARGET}
 echo '>>> Build finished. Artifacts at output/${TARGET}.'
