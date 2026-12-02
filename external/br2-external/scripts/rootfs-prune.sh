@@ -1,33 +1,24 @@
 #!/bin/sh
 # Trim build-only weight from the target rootfs before the filesystem images
-# are generated.
+# are generated, and normalise two leftovers of the reused build tree.
 #
-# 0.5.0 ships Node.js 26 + Node-RED 4.1 + the Studio web bundle, which overflowed
-# the 508M ext2 image that the 512MB ROOTFS partition can hold. Only files that
-# are provably build-time-only or developer documentation are removed here:
+# 0.5.0 ships Node.js 26 + Node-RED 4.1 + the Studio web bundle, which put the
+# target tree just over the 508M ext2 image that the 512MB ROOTFS partition can
+# hold. Only developer documentation and test trees inside node_modules are
+# removed; every runtime asset is kept (npm is kept too, so the Node-RED palette
+# editor keeps working).
 #
-#   - npm / npx / corepack in the target: the OS installs Node-RED and every
-#     palette module at build time, and nothing on the device invokes npm
-#     (the Node-RED runtime is loaded from /usr/lib/node_modules/node-red).
-#   - test/, docs/, examples/, .github/ trees, *.md, *.map, *.ts sources inside
-#     node_modules: package documentation and source maps, never required at
-#     runtime by Node-RED or its nodes.
-#
-# The script must stay conservative: product assets (Studio web bundle, CJK
-# fonts, preset models, Node-RED palette modules) are never touched.
+# NOTE: node-red scans "@node-red/nodes/examples" at startup - never prune
+# "examples" (doing so makes Node-RED die with ENOENT while loading the palette).
 set -eu
 
 TARGET_DIR="${1:?target dir}"
-rm -rf "$TARGET_DIR/usr/lib/node_modules/npm" \
-       "$TARGET_DIR/usr/lib/node_modules/corepack"
-rm -f "$TARGET_DIR/usr/bin/npm" "$TARGET_DIR/usr/bin/npx" \
-      "$TARGET_DIR/usr/bin/corepack" 2>/dev/null || true
 
 for root in "$TARGET_DIR/usr/lib/node_modules" "$TARGET_DIR/home/recamera/.node-red/node_modules"; do
     [ -d "$root" ] || continue
     find "$root" -type d \
-        \( -name test -o -name tests -o -name __tests__ -o -name docs \
-           -o -name examples -o -name .github \) -prune -exec rm -rf {} + 2>/dev/null || true
+        \( -name test -o -name tests -o -name __tests__ -o -name .github \) \
+        -prune -exec rm -rf {} + 2>/dev/null || true
     find "$root" -type f \( -name '*.md' -o -name '*.map' \) -delete 2>/dev/null || true
 done
 
@@ -42,5 +33,13 @@ if [ -f "$TARGET_DIR/lib/libstdc++.so.6.0.35" ]; then
     ln -sf libstdc++.so.6.0.35 "$TARGET_DIR/lib/libstdc++.so.6"
     echo "rootfs-prune: libstdc++.so.6 -> libstdc++.so.6.0.35 (GCC 16 runtime)"
 fi
+
+# --- stale init script -------------------------------------------------------
+# The build tree is reused from the 0.4.x image, whose app rootfs shipped
+# /etc/init.d/S03node-red. Upstream 0.2.6 renamed the service to S92node-red and
+# the supervisor now resolves the new name, so the old script is dead weight and
+# would start a second Node-RED if it ever ended up enabled. Remove both prefix
+# variants; the new image must ship S92node-red only.
+rm -f "$TARGET_DIR/etc/init.d/S03node-red" "$TARGET_DIR/etc/init.d/K03node-red"
 
 echo "rootfs-prune: target size now $(du -sb "$TARGET_DIR" | cut -f1) bytes"
