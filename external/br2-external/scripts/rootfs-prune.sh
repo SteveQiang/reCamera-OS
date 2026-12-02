@@ -31,4 +31,16 @@ for root in "$TARGET_DIR/usr/lib/node_modules" "$TARGET_DIR/home/recamera/.node-
     find "$root" -type f \( -name '*.md' -o -name '*.map' \) -delete 2>/dev/null || true
 done
 
+# --- Node.js C++ runtime -----------------------------------------------------
+# nodejs.mk ships the GCC 16 libstdc++ (needed by the Node 26 binary) and points
+# the libstdc++.so.6 SONAME at it from its own post-install hook. In per-package
+# builds the external-toolchain package is merged into the target after that
+# hook, so its own libstdc++.so.6 -> 6.0.28 (GCC 10, too old: node fails with
+# "Error relocating /usr/bin/node ... symbol not found") wins. Re-point it here,
+# after every package has been merged into the final target tree.
+if [ -f "$TARGET_DIR/lib/libstdc++.so.6.0.35" ]; then
+    ln -sf libstdc++.so.6.0.35 "$TARGET_DIR/lib/libstdc++.so.6"
+    echo "rootfs-prune: libstdc++.so.6 -> libstdc++.so.6.0.35 (GCC 16 runtime)"
+fi
+
 echo "rootfs-prune: target size now $(du -sb "$TARGET_DIR" | cut -f1) bytes"
