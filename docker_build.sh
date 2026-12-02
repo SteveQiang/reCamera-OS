@@ -119,8 +119,11 @@ EOF_INNER
 
 chmod +x /tmp/inner_build.sh
 # Prefer sudo if present else su
+# sudo switches users, which resets the environment (env_reset) and would drop
+# RECAMERA_APP_COMMIT; forward it explicitly so build.sh can verify the app
+# source against the right app-source manifest and embed the right provenance.
 if command -v sudo >/dev/null 2>&1; then
-    sudo -u $HOST_UNAME /tmp/inner_build.sh
+    sudo -u $HOST_UNAME env RECAMERA_APP_COMMIT=$RECAMERA_APP_COMMIT /tmp/inner_build.sh
 else
     su -s /bin/bash -c /tmp/inner_build.sh $HOST_UNAME
 fi
