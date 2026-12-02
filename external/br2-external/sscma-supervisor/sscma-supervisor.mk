@@ -29,23 +29,29 @@ define SSCMA_SUPERVISOR_INSTALL_TARGET_CMDS
 
 	# Copy other files from the source directory to the target directory
 	cp -r $(@D)/solutions/supervisor/rootfs/* $(TARGET_DIR)/
-	# Node-RED layer: the upstream flows, the palette pin contract and the Studio
-	# incremental overlay ship with the supervisor package, so no extra buildroot
-	# package is introduced. main.sh reads the layer from
-	# /usr/share/supervisor/nodered and seeds the Node-RED working directory.
-	$(INSTALL) -d -m 0755 $(TARGET_DIR)/usr/share/supervisor/nodered
-	$(INSTALL) -m 0644 $(@D)/solutions/sscma-nodered/flows/flows.json \
-		$(@D)/solutions/sscma-nodered/flows/flows_gimbal.json \
-		$(TARGET_DIR)/usr/share/supervisor/nodered/
-	$(INSTALL) -m 0644 $(@D)/solutions/sscma-nodered/overlay/studio-overlay.json \
-		$(TARGET_DIR)/usr/share/supervisor/nodered/
-	$(INSTALL) -m 0644 $(@D)/solutions/sscma-nodered/palette/pins.json \
-		$(TARGET_DIR)/usr/share/supervisor/nodered/
-	$(INSTALL) -m 0755 $(@D)/solutions/sscma-nodered/scripts/apply-overlay.js \
-		$(TARGET_DIR)/usr/share/supervisor/nodered/
-	$(INSTALL) -d -m 0755 $(TARGET_DIR)/home/recamera/.node-red
-	$(INSTALL) -m 0644 $(@D)/solutions/sscma-nodered/flows/flows.json \
-		$(TARGET_DIR)/home/recamera/.node-red/flows.json
+	# Node-RED layer: upstream flows, palette pin contract and the Studio
+	# incremental overlay ship with the supervisor package (no extra buildroot
+	# package). main.sh reads the layer from /usr/share/supervisor/nodered and
+	# seeds the Node-RED working directory. An older app source still carries the
+	# flows inside the supervisor rootfs (copied above), so the layer is optional
+	# to keep the package definition usable with both app shapes.
+	if [ -d "$(@D)/solutions/sscma-nodered" ]; then \
+		$(INSTALL) -d -m 0755 "$(TARGET_DIR)/usr/share/supervisor/nodered"; \
+		$(INSTALL) -m 0644 "$(@D)/solutions/sscma-nodered/flows/flows.json" \
+			"$(@D)/solutions/sscma-nodered/flows/flows_gimbal.json" \
+			"$(TARGET_DIR)/usr/share/supervisor/nodered/"; \
+		$(INSTALL) -m 0644 "$(@D)/solutions/sscma-nodered/overlay/studio-overlay.json" \
+			"$(TARGET_DIR)/usr/share/supervisor/nodered/"; \
+		$(INSTALL) -m 0644 "$(@D)/solutions/sscma-nodered/palette/pins.json" \
+			"$(TARGET_DIR)/usr/share/supervisor/nodered/"; \
+		$(INSTALL) -m 0755 "$(@D)/solutions/sscma-nodered/scripts/apply-overlay.js" \
+			"$(TARGET_DIR)/usr/share/supervisor/nodered/"; \
+		$(INSTALL) -d -m 0755 "$(TARGET_DIR)/home/recamera/.node-red"; \
+		$(INSTALL) -m 0644 "$(@D)/solutions/sscma-nodered/flows/flows.json" \
+			"$(TARGET_DIR)/home/recamera/.node-red/flows.json"; \
+	else \
+		echo "sscma-nodered layer absent (legacy app source); flows ship in the supervisor rootfs"; \
+	fi
 	# Buildroot may reuse an existing target file and retain its old mode during
 	# incremental builds.  These scripts must always be executable in the image.
 	chmod 0755 $(TARGET_DIR)/etc/init.d/S02studio-factory $(TARGET_DIR)/etc/init.d/S93sscma-supervisor
