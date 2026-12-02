@@ -1,3 +1,28 @@
+## 0.5.0 (2026-12-03)
+
+### sg2002_recamera_emmc
+
+- New Features:
+    - Node-RED flows, palette pins and the Studio overlay now live in the app
+      repository's Node-RED layer (`solutions/sscma-nodered/`) and are installed by
+      the supervisor package; upstream flow updates no longer require a Studio
+      rebuild (playbook task F)
+    - Studio 0.5.0: default preview node wired into the Node-RED dashboard from an
+      overlay that degrades to the pure upstream flow when it cannot be merged
+- Bug Fixes:
+    - Supervisor resolves the Node-RED init script at runtime (S92node-red on this
+      baseline, S03node-red on 0.2.4) so one supervisor binary serves both
+    - WiFi/Halow: cross-thread races in the shared network info cache fixed
+      (mutex-protected writes, atomic flags, stable ping worker state)
+- Dependencies:
+    - Upstream sscma-example-sg200x 0.2.5 merged (common ancestor established);
+      vendor components take upstream, product paths stay local, nine controlled
+      files three-way merged
+    - osdrv 6525d16 (camera hot-release race fixes), build 3fdc174 (verified eMMC
+      recovery media)
+    - Node.js 26.13.0 LTS via the riscv-collab GCC 16.1 riscv64-musl toolchain
+      (2026.10.21), socketcan 4.3.2, node-red-contrib-sscma 0.3.7
+
 ## 0.2.6 (2026-10-29)
 
 ### sg2002_recamera_emmc
