@@ -21,6 +21,36 @@ defconfig ${TARGET} || exit 1
 # copy project rootfs to buildroot overlay
 rsync -av $PROJECT_DIR/rootfs/ $BR_OVERLAY_DIR
 
+##### [local-patch] point app packages at local source tree #####
+LOCAL_APP_SRC="/work/local-src"
+if [ ! -d "$LOCAL_APP_SRC/solutions/supervisor" ]; then
+    echo "[local-patch] ERROR: $LOCAL_APP_SRC not found in container; refusing to build from upstream git (would lose local changes)"
+    exit 1
+fi
+echo "[local-patch] using local app source: $LOCAL_APP_SRC"
+sed -i -e "s|^SSCMA_SUPERVISOR_SITE = .*|SSCMA_SUPERVISOR_SITE = ${LOCAL_APP_SRC}|" \
+       -e "s|^SSCMA_SUPERVISOR_SITE_METHOD = .*|SSCMA_SUPERVISOR_SITE_METHOD = local|" \
+       -e "/^SSCMA_SUPERVISOR_GIT_SUBMODULES/d" \
+    "$BR2_EXTERNAL/sscma-supervisor/sscma-supervisor.mk"
+sed -i -e "s|^SSCMA_NODE_SITE = .*|SSCMA_NODE_SITE = ${LOCAL_APP_SRC}|" \
+       -e "s|^SSCMA_NODE_SITE_METHOD = .*|SSCMA_NODE_SITE_METHOD = local|" \
+       -e "/^SSCMA_NODE_GIT_SUBMODULES/d" \
+    "$BR2_EXTERNAL/sscma-node/sscma-node.mk"
+# force buildroot to re-extract/rebuild these packages (drop stamps + build dirs)
+BR_BUILD_ROOT="$OUTDIR/$TARGET/$BUILDROOT_DIR/output/cvitek_CV181X_musl_riscv64/build"
+rm -rf "$BR_BUILD_ROOT"/sscma-supervisor-* "$BR_BUILD_ROOT"/sscma-node-* 2>/dev/null || true
+echo "[local-patch] cleared stale sscma-supervisor/sscma-node build dirs (if any)"
+# pre-clean previously installed footprints in TARGET_DIR so stale files cannot survive a reinstall
+BR_TARGET_DIR="$OUTDIR/$TARGET/$BUILDROOT_DIR/output/cvitek_CV181X_musl_riscv64/target"
+rm -rf "$BR_TARGET_DIR/usr/share/supervisor" "$BR_TARGET_DIR/usr/local/bin/supervisor" "$BR_TARGET_DIR/usr/local/bin/sscma-node" "$BR_TARGET_DIR/home/recamera/.node-red" 2>/dev/null || true
+echo "[local-patch] pre-cleaned supervisor/sscma-node footprints in TARGET_DIR"
+##### [local-patch] end #####
+
+
+
+
+
+
 md5file=${TARGET}_md5sum.txt
 ISSUE_FILE=$PROJECT_DIR/rootfs/etc/issue
 if [ -f $ISSUE_FILE ]; then
@@ -193,6 +223,29 @@ function gen_sdk() {
     }
     popd
 }
+
+
+
+
+
+
+##### [local-patch] skip unrequested artifacts (only emmc zip + ota rawimages wanted) #####
+gen_sd_recovery_zip() {
+    echo "Run ${FUNCNAME[0]}"
+    echo "[local-patch] skipped: sd recovery image not requested"
+    echo "${FUNCNAME[0]} ok"
+}
+gen_sd_zip() {
+    echo "Run ${FUNCNAME[0]}"
+    echo "[local-patch] skipped: sd burn image not requested"
+    echo "${FUNCNAME[0]} ok"
+}
+gen_sdk() {
+    echo "Run ${FUNCNAME[0]}"
+    echo "[local-patch] skipped: sdk tarball not requested"
+    echo "${FUNCNAME[0]} ok"
+}
+##### [local-patch] end #####
 
 if [ $STORAGE_TYPE = "emmc" ]; then
     gen_emmc_zip ${target_name} || exit 1
