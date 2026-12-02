@@ -14,6 +14,18 @@ set -eu
 
 TARGET_DIR="${1:?target dir}"
 
+# npm/npx/corepack are build-time only in this image: every Node-RED palette
+# module is installed at build time, node-red runs from
+# /usr/lib/node_modules/node-red and nothing on the device invokes npm. This is
+# what makes the tree fit the 512MB ROOTFS partition (ext4 inode tables alone
+# take ~33MB of the 510M image). Consequence: Node-RED logs "Palette editor
+# disabled: npm command not found" - the editor cannot install new palette
+# modules on-device; that trade-off is recorded in decisions-0.5.0.md.
+rm -rf "$TARGET_DIR/usr/lib/node_modules/npm" \
+       "$TARGET_DIR/usr/lib/node_modules/corepack"
+rm -f "$TARGET_DIR/usr/bin/npm" "$TARGET_DIR/usr/bin/npx" \
+      "$TARGET_DIR/usr/bin/corepack" 2>/dev/null || true
+
 for root in "$TARGET_DIR/usr/lib/node_modules" "$TARGET_DIR/home/recamera/.node-red/node_modules"; do
     [ -d "$root" ] || continue
     find "$root" -type d \
