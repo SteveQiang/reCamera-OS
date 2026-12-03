@@ -46,6 +46,12 @@ define SSCMA_SUPERVISOR_INSTALL_TARGET_CMDS
 			"$(TARGET_DIR)/usr/share/supervisor/nodered/"; \
 		$(INSTALL) -m 0755 "$(@D)/solutions/sscma-nodered/scripts/apply-overlay.js" \
 			"$(TARGET_DIR)/usr/share/supervisor/nodered/"; \
+		$(INSTALL) -m 0755 "$(@D)/solutions/sscma-nodered/assets/inject-studio-return.sh" \
+			"$(TARGET_DIR)/usr/share/supervisor/nodered/"; \
+		$(INSTALL) -m 0644 "$(@D)/solutions/sscma-nodered/assets/studio-return.js" \
+			"$(@D)/solutions/sscma-nodered/assets/studio-return.css" \
+			"$(@D)/solutions/sscma-nodered/assets/custom.css" \
+			"$(TARGET_DIR)/usr/share/supervisor/nodered/"; \
 		$(INSTALL) -d -m 0755 "$(TARGET_DIR)/home/recamera/.node-red"; \
 		$(INSTALL) -m 0644 "$(@D)/solutions/sscma-nodered/flows/flows.json" \
 			"$(TARGET_DIR)/home/recamera/.node-red/flows.json"; \
